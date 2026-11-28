@@ -70,3 +70,4 @@
 .d2 .raw-tbl th { text-transform: none; letter-spacing: 0; font-family: var(--f-mono); white-space: nowrap; color: var(--ink); }
 .d2 .raw-tbl td { font-family: var(--f-mono); font-size: 0.78rem; white-space: nowrap; }
 .d2 .raw-t { font-weight: 400; color: var(--muted); font-size: 0.7rem; }
+.d2 #btTable .mtable th, .d2 #btTable .mtable td { padding: 0.4rem 0.3rem; }

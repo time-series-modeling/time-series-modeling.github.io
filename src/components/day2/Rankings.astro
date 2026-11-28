@@ -33,11 +33,32 @@ const opts = M.map((m) => `<option value="${m}">${m}</option>`).join('');
 
   <div class="plate">
     <h3>From 253 duels to one number: Bradley–Terry</h3>
-    <p>Give every model a strength <i>s</i> and assume <b>P(A beats B) = s<sub>A</sub> / (s<sub>A</sub> + s<sub>B</sub>)</b>. Strengths 2 and 1 mean A wins two series in three. The fit chooses the strengths that make all the observed duels most likely, using every series at once, so the order of the series does not matter. Shown on the chess scale, <b>R = 1000 + 400 · log<sub>10</sub> s</b>, the same model reads <b>P(A beats B) = 1 / (1 + 10<sup>−(R<sub>A</sub> − R<sub>B</sub>)/400</sup>)</b>: a 100-point lead is about a 64 % chance per series.</p>
+    <p>Give every model a strength <i>s</i> and assume <b>P(A beats B) = s<sub>A</sub> / (s<sub>A</sub> + s<sub>B</sub>)</b>. Strengths 2 and 1 mean A wins two series in three. The fit chooses the strengths that make all the observed duels most likely, using every series at once, so the order of the series does not matter. Shown on the chess scale, <b>R = 1000 + 400 · log<sub>10</sub> s</b>, the same model reads <b>P(A beats B) = 1 / (1 + 10<sup>−(R<sub>A</sub> − R<sub>B</sub>)/400</sup>)</b>: a 100-point lead is about a 64 % chance per series. How the strengths are actually found is worked through step by step in the next box.</p>
     <div class="ctrl"><label>A <select id="rkA" set:html={opts}></select></label><label>B <select id="rkB" set:html={opts}></select></label></div>
     <div class="readout" id="rkDuel"></div>
     <div class="fig" id="figRkScatter" style="max-width:560px"></div>
     <p class="take">Each dot is one of the 253 pairs: the win rate Bradley–Terry predicts from the two ratings alone, against the win rate observed. The dots hug the diagonal, so 23 numbers summarise the 23 × 23 matrix well. The largest misses are against the weakest baselines, where one strength per model cannot capture everything.</p>
+  </div>
+
+  <div class="plate" id="btWork">
+    <h3>Where s comes from: three models, step by step</h3>
+    <p>Take three models, A, B and C, and 10 series. Each pair plays all 10 series. Change the results if you like:</p>
+    <div class="ctrl">
+      <label>A beats B on <input type="number" id="btAB" min="0" max="10" value="7" style="width:3.2rem;border:1px solid var(--line);border-radius:.375rem;padding:.15rem .35rem;text-align:right"> of 10</label>
+      <label>A beats C on <input type="number" id="btAC" min="0" max="10" value="8" style="width:3.2rem;border:1px solid var(--line);border-radius:.375rem;padding:.15rem .35rem;text-align:right"> of 10</label>
+      <label>B beats C on <input type="number" id="btBC" min="0" max="10" value="6" style="width:3.2rem;border:1px solid var(--line);border-radius:.375rem;padding:.15rem .35rem;text-align:right"> of 10</label>
+    </div>
+    <div class="readout" id="btWins"></div>
+    <p><b>The recipe.</b> Start every model at <i>s</i> = 1. Then repeat two steps:</p>
+    <ol style="list-style:decimal;padding-left:1.4rem;margin:.4rem 0">
+      <li><b>Compare and scale.</b> With the current strengths, work out how many wins each model <i>should</i> have: against each opponent B, A is expected to win n · s<sub>A</sub> / (s<sub>A</sub> + s<sub>B</sub>) of the n series. Then scale: <b>s<sub>A</sub> ← s<sub>A</sub> × (actual wins ÷ predicted wins)</b>. A model that wins more than its strength says gets stronger; one that wins less gets weaker.</li>
+      <li><b>Rescale.</b> Only ratios of strengths matter, so divide all of them by their geometric mean. The average model then has <i>s</i> = 1, which is R = 1000.</li>
+    </ol>
+    <p>Stop when nothing changes any more. At that point every model's predicted wins equal its actual wins, and these are exactly the strengths that make the observed results most likely.</p>
+    <div class="ctrl"><button class="btn" id="btStep">Next step</button><button class="btn" id="btRun">Run to the end</button><button class="btn" id="btReset">Reset</button></div>
+    <div class="tw" id="btTable"></div>
+    <div class="readout" id="btOut"></div>
+    <p class="take">The real ratings above come from the same loop, run on 23 models with 1,997 series for each of the 253 pairs (a tie counts as half a win for each side).</p>
   </div>
 
   <div class="plate">

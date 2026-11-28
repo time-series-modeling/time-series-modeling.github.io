@@ -116,3 +116,54 @@ function drawTable() {
 
 drawBar(); drawHeat(); drawDuel(); drawElo(); drawTable();
 }
+
+/* Bradley–Terry worked example: three models, MM updates step by step */
+if (document.querySelector("#btWork")) {
+const $ = s => document.querySelector(s);
+const N = 10, ML = ["A", "B", "C"], PAIRS = [["A", "B", "#btAB"], ["A", "C", "#btAC"], ["B", "C", "#btBC"]];
+const f2 = v => v.toFixed(2), Rt = v => Math.round(1000 + 400 * Math.log10(v));
+let w, s, step, last;
+function readWins() {
+  w = {};
+  for (const [a, b, id] of PAIRS) {
+    let k = Math.round(+$(id).value); if (!(k >= 0)) k = 0; if (k > N) k = N; $(id).value = k;
+    w[a + b] = k; w[b + a] = N - k;
+  }
+}
+const wins = m => ML.filter(o => o !== m).reduce((z, o) => z + w[m + o], 0);
+const pred = (m, st) => ML.filter(o => o !== m).reduce((z, o) => z + N * st[m] / (st[m] + st[o]), 0);
+function update(st) {
+  const raw = {}; ML.forEach(m => raw[m] = st[m] * wins(m) / pred(m, st));
+  const g = Math.cbrt(raw.A * raw.B * raw.C), out = {}; ML.forEach(m => out[m] = raw[m] / g);
+  return { raw, g, out };
+}
+function reset() { readWins(); s = { A: 1, B: 1, C: 1 }; step = 0; last = null; draw(); }
+function next() {
+  if (ML.some(m => wins(m) === 0 || wins(m) === 2 * N)) return;
+  last = { before: { ...s }, ...update(s) }; s = last.out; step++; draw();
+}
+function draw() {
+  $("#btWins").innerHTML = ML.map(m => `${m}: <b>${wins(m)}</b> wins out of ${2 * N}`).join(" · ");
+  const extreme = ML.find(m => wins(m) === 0 || wins(m) === 2 * N);
+  const show = last ? last.before : s;
+  $("#btTable").innerHTML = `<table class="mtable" style="font-size:.8rem"><thead><tr><th></th><th>s</th><th>Pred. wins</th><th>Won</th><th>Won ÷ pred.</th><th>New s</th><th>R</th></tr></thead><tbody>` +
+    ML.map(m => last
+      ? `<tr><td>${m}</td><td class="num">${f2(show[m])}</td><td class="num">${pred(m, show).toFixed(2)}</td><td class="num">${wins(m)}</td><td class="num">${(wins(m) / pred(m, show)).toFixed(3)}</td><td class="num">${f2(s[m])}</td><td class="num">${Rt(s[m])}</td></tr>`
+      : `<tr><td>${m}</td><td class="num">${f2(s[m])}</td><td class="num">${pred(m, s).toFixed(2)}</td><td class="num">${wins(m)}</td><td class="num">–</td><td class="num">–</td><td class="num">${Rt(s[m])}</td></tr>`).join("") + "</tbody></table>";
+  if (extreme) { $("#btOut").innerHTML = `${extreme} ${wins(extreme) === 0 ? "never wins" : "always wins"}, so its strength would run off to ${wins(extreme) === 0 ? "zero" : "infinity"}. Bradley–Terry needs every model to win and lose at least once.`; return; }
+  if (!last) { $("#btOut").innerHTML = `Step 0: everyone starts at s = 1, so every duel is predicted 50/50 and each model is predicted ${pred("A", s).toFixed(0)} wins out of ${2 * N}. Press <b>Next step</b>.`; return; }
+  const b = last.before, oB = ML.filter(o => o !== "A");
+  const moved = Math.max(...ML.map(m => Math.abs(s[m] - b[m])));
+  const p = (x, y) => (s[x] / (s[x] + s[y]));
+  $("#btOut").innerHTML = `Step ${step}, model A in full: predicted wins = ` +
+    oB.map(o => `10 × ${f2(b.A)}/(${f2(b.A)} + ${f2(b[o])})`).join(" + ") + ` = ${pred("A", b).toFixed(2)}. ` +
+    `A actually won ${wins("A")}, so s<sub>A</sub> = ${f2(b.A)} × ${wins("A")}/${pred("A", b).toFixed(2)} = ${f2(last.raw.A)}. ` +
+    `Same for B and C (${f2(last.raw.B)}, ${f2(last.raw.C)}), then all three are divided by their geometric mean ${last.g.toFixed(3)}.` +
+    (moved < 0.0005 ? `<br><b>Converged:</b> predicted wins now equal actual wins. Ratings A ${Rt(s.A)}, B ${Rt(s.B)}, C ${Rt(s.C)}. Check: the model says A beats B ${(100 * p("A", "B")).toFixed(0)} % (observed ${10 * w.AB} %), A beats C ${(100 * p("A", "C")).toFixed(0)} % (${10 * w.AC} %), B beats C ${(100 * p("B", "C")).toFixed(0)} % (${10 * w.BC} %). Three duels, but only two free numbers, so the fit is close rather than exact.` : `<br>Largest change this step: ${moved.toFixed(3)}. Keep going.`);
+}
+$("#btStep").addEventListener("click", next);
+$("#btRun").addEventListener("click", () => { for (let i = 0; i < 200; i++) { const b = { ...s }; next(); if (!last || Math.max(...ML.map(m => Math.abs(s[m] - b[m]))) < 1e-6) break; } });
+$("#btReset").addEventListener("click", reset);
+["#btAB", "#btAC", "#btBC"].forEach(id => $(id).addEventListener("change", reset));
+reset();
+}
