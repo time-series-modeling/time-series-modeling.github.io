@@ -7,12 +7,12 @@ import '../../styles/day2.css';
 interface Props {
   t: Translations;
   locale: SupportedLocale;
-  page: 'data' | 'methods' | 'models' | 'results' | 'embedding';
+  page: 'data' | 'methods' | 'models' | 'results' | 'rankings' | 'embedding';
 }
 
 const { t, locale, page } = Astro.props;
 const w = t.workshop;
-const order = ['data', 'methods', 'models', 'results', 'embedding'] as const;
+const order = ['data', 'methods', 'models', 'results', 'rankings', 'embedding'] as const;
 ---
 
 <div class="py-12">

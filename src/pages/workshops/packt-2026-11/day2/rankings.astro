@@ -1,0 +1,15 @@
+---
+import Layout from '../../../../layouts/Layout.astro';
+import Subpage from '../../../../components/day2/Subpage.astro';
+import Rankings from '../../../../components/day2/Rankings.astro';
+import { getTranslations } from '../../../../i18n';
+
+const t = getTranslations('en');
+const locale = 'en' as const;
+---
+
+<Layout t={t} locale={locale} title={t.workshop.pages.rankings.title} description={t.workshop.pages.rankings.lede} currentPath="/workshops/packt-2026-11/day2/rankings">
+  <Subpage t={t} locale={locale} page="rankings">
+    <Rankings />
+  </Subpage>
+</Layout>
