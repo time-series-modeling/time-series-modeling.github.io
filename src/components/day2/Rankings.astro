@@ -7,12 +7,55 @@ const i0 = M.indexOf('T0gamma_zs_cov');
 const minT0 = Math.min(...W[i0].filter((v): v is number => v != null));
 const f3 = (v: number) => v.toFixed(3);
 const opts = M.map((m) => `<option value="${m}">${m}</option>`).join('');
+const G = D.guide as Record<string, Record<string, string>>;
+const EG = D.ens_guide as Record<string, Record<string, string>>;
+const GC: Record<string, string> = { fm: 'var(--a6)', nn: 'var(--a1)', gbm: 'var(--a3)', base: 'var(--muted)', ens: 'var(--a2)' };
+const grp = Object.fromEntries(M.map((m, i) => [m, (D.group as string[])[i]]));
+const col = (m: string) => GC[grp[m] ?? (EG[m] ? 'ens' : 'base')] ?? 'var(--muted)';
+const byMedian = [...M].sort((a, b) => R[a].median_rmsse - R[b].median_rmsse);
+const best = byMedian[0], runnerUp = byMedian[1];
+const HO = D.ensembles.held_out as [string, number, number][];
+const ho = Object.fromEntries(HO.map((r) => [r[0], r]));
+const hoBestSingle = HO.find((r) => !EG[r[0]])!;
+const top3Gap = hoBestSingle[1] - ho.ENS_mean_top3[1];
+const SW = D.sweep as [string, ...(number | null)[]][];
+const PR = D.price as [string, ...(number | null)[]][];
+const pr = Object.fromEntries(PR.map((r) => [r[0], r]));
+const implied = PR.find((r) => r[0].startsWith('implied'))!;
+const num = (v: number | null | undefined, d = 2) => (v == null ? '–' : v.toFixed(d));
+const sgn = (v: number | null | undefined, d = 2) => (v == null ? '–' : (v < 0 ? '−' : '') + Math.abs(v).toFixed(d));
+const lift = (v: number | null | undefined) => (v == null ? '–' : '+' + Math.round(100 * v) + ' %');
+const share = (v: number | null | undefined) => (v == null ? '–' : (100 * v).toFixed(1) + ' %');
+const nice: Record<string, string> = { T0gamma_zs_cov: 't0-gamma', Chronos2_zs_cov: 'Chronos-2', Timestral_zs_cov: 'Timestral', GFM_selected: 'the selected GFM', LightGBM: 'LightGBM' };
 ---
 <section class="d2 part">
   <div class="plate">
     <h3>Treat every series as a match</h3>
     <p>For each of the {D.n_series.toLocaleString('en-US')} evaluation series, two models play one match: the one with the lower RMSSE wins (a tie counts half). Doing this for every pair of the 23 models gives 253 head-to-heads. A win rate ignores the size of the win, so one disastrous series cannot dominate the way it can dominate a mean.</p>
-    <p class="cap">Source: Graeme's notebook 10 (<code style="word-break:break-all">day2_neural/code_full/10_selection_standings.ipynb</code> in the bootcamp repo), its saved outputs, not re-run. These are the models and the 2,000-series evaluation sample of the Day 2 slides, so the numbers differ from the full-data reference run on the Results page. The win rates were read from the notebook's saved heatmap (to about ±0.003); their row averages match the notebook's own table to within 0.0003.</p>
+    <p class="cap">Source: Graeme's notebook 10 (<code style="word-break:break-all">day2_neural/code_full/10_selection_standings.ipynb</code> in the bootcamp repo) and the config it saves, <code>10_final.json</code>. These are the models and the 2,000-series evaluation sample of the Day 2 slides ({D.n_series.toLocaleString('en-US')} of them forecast by every model), so the numbers differ from the full-data reference run on the Results page. The win rates are recomputed from the saved forecasts; their row averages match the notebook's own table to within 0.0001.</p>
+  </div>
+
+  <div class="plate" id="guide">
+    <h3>What each model is</h3>
+    <p>One row per model, best median RMSSE first. Names ending in <code>_mean</code> are the average forecast of 3 seeds. A GFM (global forecasting model) is one network trained on every series at once. Each N-BEATSx and GFM row changes one thing from an earlier row, so the rows read as a chain: 01 recipe → 02 tuning → 03 calendar → 04 price arms → 05 search → 05c stability.</p>
+    <div class="tw">
+      <table class="mtable" style="font-size:.8rem">
+        <thead><tr><th>Model</th><th>Median</th><th>Nb</th><th>What it is</th><th>Training</th><th>Inputs</th></tr></thead>
+        <tbody>
+          {byMedian.map((m) => (
+            <tr>
+              <td style="white-space:nowrap"><i class="dot" style={`background:${col(m)}`}></i><b>{m}</b><br /><span style="color:var(--muted)">{G[m].family}</span></td>
+              <td class="num">{f3(R[m].median_rmsse)}</td>
+              <td class="num">{G[m].notebook}</td>
+              <td style="min-width:13rem">{G[m]['what it is']}</td>
+              <td style="min-width:9rem">{G[m].training}</td>
+              <td style="min-width:9rem">{G[m].inputs}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="take"><code>GFM_selected</code> is the model that notebooks 06–12 build on: 05's model with cleaned prices, a floor on the scaler's spread, clipped inputs and capped forecasts (05c). 05's own model stays on the board as <code>GFM_05</code> ({f3(R.GFM_05.median_rmsse)} against {f3(R.GFM_selected.median_rmsse)}).</p>
   </div>
 
   <div class="plate" id="h2h">
@@ -58,7 +101,7 @@ const opts = M.map((m) => `<option value="${m}">${m}</option>`).join('');
     <div class="ctrl"><button class="btn" id="btStep">Next step</button><button class="btn" id="btRun">Run to the end</button><button class="btn" id="btReset">Reset</button></div>
     <div class="tw" id="btTable"></div>
     <div class="readout" id="btOut"></div>
-    <p class="take">The real ratings above come from the same loop, run on 23 models with 1,997 series for each of the 253 pairs (a tie counts as half a win for each side).</p>
+    <p class="take">The real ratings above come from the same loop, run on 23 models with {D.n_series.toLocaleString('en-US')} series for each of the 253 pairs (a tie counts as half a win for each side).</p>
   </div>
 
   <div class="plate">
@@ -74,6 +117,75 @@ const opts = M.map((m) => `<option value="${m}">${m}</option>`).join('');
     <div class="tw" id="rkTable"></div>
     <p class="cap">Click a column to sort. Median and mean RMSSE: lower is better. Win rate: the average over the 22 duels. Ratings: 1000 = average model. NBEATSx_off_mean has a mean RMSSE of 742 because a few series blow up, which is exactly why win rates and ratings ignore the size of a loss.</p>
     <p class="take">Median RMSSE, win rate and Bradley–Terry agree on the top four (t0-gamma {f3(R.T0gamma_zs_cov.median_rmsse)}, Chronos-2, the GFM, Timestral). Elo puts GFM_selected ({Math.round(R.GFM_selected.elo)}) and GFM_cluster_static ({Math.round(R.GFM_cluster_static.elo)}) a few points ahead of t0-gamma ({Math.round(R.T0gamma_zs_cov.elo)}), within its own noise. The leaders are close, which is why averaging the top three beat every single model on the held-out half in notebook 10.</p>
+  </div>
+
+  <div class="plate" id="ties">
+    <h3>Who is tied with the best?</h3>
+    <p>Notebook 02 measured how much the median RMSSE moves when only the seed changes: the <b>noise floor</b>, {D.noise_floor.toFixed(4)} here. A model within one noise floor of the best cannot be told apart from it; retraining with another seed could swap them.</p>
+    <p class="take">{D.tied_with_best.length === 1 ? `Nothing is tied with ${nice[best] ?? best}` : `${D.tied_with_best.length} models are within the band`}: {nice[runnerUp] ?? runnerUp} is {(R[runnerUp].median_rmsse - R[best].median_rmsse).toFixed(3)} behind, about {((R[runnerUp].median_rmsse - R[best].median_rmsse) / D.noise_floor).toFixed(1)} noise floors. Below that the gaps shrink: the selected GFM ({f3(R.GFM_selected.median_rmsse)}) and Timestral ({f3(R.Timestral_zs_cov.median_rmsse)}) are tied with each other, as are HIER_GFM_BottomUp and GFM_cluster_static.</p>
+  </div>
+
+  <div class="plate" id="ensembles">
+    <h3>Ensembles: chosen on half the series, scored on the other half</h3>
+    <p>Choosing on the test window and then scoring on it is cheating. So half the series choose which models go in (by median RMSSE) and the other half is scored. The top three on the selection half were {D.ensembles.top3.join(', ')}.</p>
+    <div class="tw">
+      <table class="mtable num-right">
+        <thead><tr><th>Model (held-out half)</th><th>Median RMSSE</th><th>Mean RMSSE</th><th>What it is</th></tr></thead>
+        <tbody>
+          {HO.slice(0, 12).map((r) => (
+            <tr>
+              <td style="white-space:nowrap"><i class="dot" style={`background:${col(r[0])}`}></i>{r[0]}</td>
+              <td class={`num${r[0] === HO[0][0] ? ' best' : ''}`}>{f3(r[1])}</td>
+              <td class="num">{r[2] >= 10 ? r[2].toFixed(1) : f3(r[2])}</td>
+              <td style="text-align:left;min-width:16rem;font-size:.8rem">{EG[r[0]] ? EG[r[0]]['what it is'] : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="cap">The 12 best of {HO.length} rows. ENS_mean_all has a mean RMSSE of {ho.ENS_mean_all[2].toFixed(1)}: the plain average inherits the few series on which NBEATSx_off_mean explodes; the median of all models does not.</p>
+    <p class="take">The top-3 average reaches {f3(ho.ENS_mean_top3[1])} on the held-out half against {f3(hoBestSingle[1])} for the best single model ({nice[hoBestSingle[0]] ?? hoBestSingle[0]}). The gap of {top3Gap.toFixed(3)} is {(top3Gap / D.noise_floor).toFixed(1)} noise floors. Picking one model per sales class (SEL_by_class) gains much less: selection overfits, averaging does not.</p>
+  </div>
+
+  <div class="plate" id="price">
+    <h3>Price response next to accuracy</h3>
+    <p>An accurate model can still respond the wrong way to price. Notebook 10 puts two tests beside the accuracy. The first is a <b>price sweep</b>: forecast the 14 test weeks with <code>price_index</code> 20 % lower in every week and 20 % higher, nothing else changed, and compute <b>elasticity = (units at +20 % − units at −20 %) ÷ their average ÷ 0.4</b>. An elasticity of −1 means a 1 % lower price gives about 1 % more units.</p>
+    <div class="tw">
+      <table class="mtable num-right">
+        <thead><tr><th>Model</th><th>Median elasticity (±20 %)</th><th>Perverse</th><th>Flat</th><th>Series measured</th><th>Invariance</th></tr></thead>
+        <tbody>
+          {SW.map((r) => (
+            <tr>
+              <td style="white-space:nowrap"><i class="dot" style={`background:${col(r[0])}`}></i>{r[0]}</td>
+              <td class="num">{sgn(r[1])}</td><td class="num">{share(r[2])}</td><td class="num">{share(r[3])}</td><td class="num">{r[4] == null ? '–' : Math.round(r[4])}</td><td class="num">{num(r[5])}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="cap">Measured on the 680 evaluation series that sell enough to measure; every number is a 3-seed mean. Perverse = share of series where a price cut lowers the forecast. Flat = share within ±0.05 of zero: the model ignores price. Invariance = elasticity at the smallest move ÷ at ±20 %; near 1 means the response per 1 % is the same for small and large moves. The sales history's own elasticity is about −3.6.</p>
+    <p>The sweep moves one input for 14 weeks, which no shop does. A planner asks: <i>what happens in a week we run a 20 % discount?</i> So every model that can be asked gets the same <b>one-week cut</b>: the price falls in test week 5 alone and every input built from the price is rebuilt, as in a real discount week. <b>Lift</b> is the forecast for that week with the cut ÷ without it, minus 1. The last four columns come from random promotion calendars (up to 3 one-week cuts per series, 10–30 % deep).</p>
+    <div class="tw">
+      <table class="mtable num-right">
+        <thead><tr><th>Model</th><th>Median RMSSE</th><th>Sweep elasticity</th><th>Cut 20 %: elasticity</th><th>Cut 20 %: lift</th><th>With promo flag</th><th>Right sign</th><th>Lift 10 %</th><th>Lift 20 %</th><th>Lift 30 %</th></tr></thead>
+        <tbody>
+          {PR.map((r) => (
+            <tr style={r[1] == null ? 'color:var(--muted);font-style:italic' : ''}>
+              <td style="white-space:nowrap">{r[1] != null && <i class="dot" style={`background:${col(r[0])}`}></i>}{r[0]}</td>
+              <td class="num">{num(r[1], 3)}</td><td class="num">{sgn(r[2])}</td><td class="num">{sgn(r[3])}</td><td class="num">{lift(r[4])}</td><td class="num">{lift(r[5])}</td><td class="num">{r[6] == null ? '–' : Math.round(100 * r[6]) + ' %'}</td><td class="num">{lift(r[7])}</td><td class="num">{lift(r[8])}</td><td class="num">{lift(r[9])}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="cap">The last two rows are references, not models: the lift a cut would give if sales followed the elasticity measured from the sales history, and the lift notebook 05b planted in its synthetic discount weeks. Right sign = share of random calendar cuts that raise the forecast.</p>
+    <p class="take">Every model has the right sign and every model is too weak. For a one-week 20 % cut the data implies about {lift(implied[4])}; the selected GFM and Timestral forecast {lift(pr.GFM_selected[4])}, Chronos-2 {lift(pr.Chronos2_zs_cov[4])}, t0-gamma {lift(pr.T0gamma_zs_cov[4])} and LightGBM {lift(pr.LightGBM[4])}. The GFMs raise the forecast on {Math.round(100 * (pr.GFM_selected[6] as number))} % of random cuts, the three foundation models on about {Math.round(100 * (pr.T0gamma_zs_cov[6] as number))}–{Math.round(100 * (pr.Timestral_zs_cov[6] as number))} %. The most accurate model has the weakest response of the neural models.</p>
+  </div>
+
+  <div class="plate" id="final">
+    <h3>The final model</h3>
+    <p>The rule, fixed before looking: <b>keep the selected GFM unless another single model beats its median RMSSE by more than the noise floor.</b> The rule reads the test window, but it can only overturn the incumbent on a clear win, so it is a check, not a fresh search.</p>
+    <p class="take">{nice[D.final_model] ?? D.final_model} beats the selected GFM by {(R.GFM_selected.median_rmsse - R[D.final_model].median_rmsse).toFixed(3)}, about {((R.GFM_selected.median_rmsse - R[D.final_model].median_rmsse) / D.noise_floor).toFixed(0)} noise floors, so the final model is <code>{D.final_model}</code>: zero-shot, with the price and promotion covariates (median RMSSE {f3(R[D.final_model].median_rmsse)}, against {f3(R.LightGBM.median_rmsse)} for LightGBM and {f3(R.SeasonalNaive.median_rmsse)} for SeasonalNaive). The price table says where to be careful with it: forecast with t0-gamma, but ask the GFM what a new price would do.</p>
   </div>
 </section>
 
