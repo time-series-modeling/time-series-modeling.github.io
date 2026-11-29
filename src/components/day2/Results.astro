@@ -57,7 +57,7 @@ const ord = (n: number) => n + (['th', 'st', 'nd', 'rd'][n % 10 > 3 || [11, 12, 
       <div class="fig" id="figL1"></div>
       <p class="take">{nnBest > lb.LightGBM ? 'Out of the box no neural model beats LightGBM' : 'Out of the box the best neural model edges LightGBM'}, and they take {Math.round(Math.min(...nnT) / lgbT)}–{Math.round(Math.max(...nnT) / lgbT)}× longer to fit.</p>
     </div>
-    <div class="plate">
+    <div class="plate" id="lab02">
       <h3>Lab 02 · what tuning buys</h3>
       <div class="fig" id="figL2"></div>
       <p class="take">Only {beat.join(' and ')} move the score by more than the seed noise ({R.l2_seed.toFixed(3)}){loss.MSE && loss.MAE ? `; the loss most (validation RMSSE ${x2(loss.MSE)} with MSE vs ${x2(loss.MAE)} with MAE)` : ''}. Eight Optuna trials cost {tuneX}× the compute of one default fit for a {tuneGain} % gain on the test window.</p>

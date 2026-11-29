@@ -1,4 +1,5 @@
 import D from "../data/day2.json";
+import PA from "../data/day2-pareto.json";   // Graeme's notebook 05 Optuna trials (built by build_pareto_json.py)
 const RS = D.res;   // every result number comes from the full reference run (see day2.json → res)
 const $ = s => document.querySelector(s);
 const NS = "http://www.w3.org/2000/svg";
@@ -623,4 +624,63 @@ if (document.querySelector("#suiteTable")) {
   seg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); grp = b.dataset.v; draw(); }));
   draw();
 })();
+}
+
+if (document.querySelector("#figPA")) {
+/* ---------------- Pareto front of notebook 05's Optuna study (real trials; fronts precomputed by Optuna) */
+(() => {
+  const T = PA.trials, byN = Object.fromEntries(T.map(t => [t.n, t]));
+  const R = PA.roles, roleOf = { [R.accuracy_optimal.n]: "most accurate, chosen", [R.knee_gain.n]: "knee by gain", [R.knee_distance.n]: "knee by distance" };
+  const AX = { e20: { k: "e20", lab: "price response e20  ↓ better", f: v => v.toFixed(2), lo: -1.55, hi: -1.0 },
+               min: { k: "min", lab: "minutes per fit  ↓ better", f: v => v.toFixed(0), lo: 5, hi: 12.5 } };
+  let pair = "e20", limit = true, cur = R.accuracy_optimal.n;
+  const front = () => (pair === "e20" ? (limit ? PA.front_e20 : PA.front_e20_all) : (limit ? PA.front_time : PA.front_time_all)).map(n => byN[n]).sort((a, b) => a.acc - b.acc);
+  const blocks = b => b.split("").join("-");
+  $("#paLegend").innerHTML = [["a1", "on the Pareto front"], ["muted", "dominated"], ["warn", "breaks the accuracy limit"]].map(([c, n]) => `<span><i style="background:var(--${c})"></i>${n}</span>`).join("") + `<span>◇ incumbent (notebook 04's model, not a trial)</span>`;
+  function draw() {
+    const A = AX[pair], W = 900, H = 330, L = 62, Rr = 16, Tp = 16, B = 40, s = mk("#figPA", W, H);
+    const x = lin(0.575, 0.72, L, W - Rr), y = lin(A.lo, A.hi, H - B, Tp), F = front(), onF = new Set(F.map(t => t.n));
+    yAxis(s, y, ticks(A.lo, A.hi, 5), L, W - Rr, A.f);
+    ticks(0.58, 0.72, 7).forEach(v => txt(s, x(v), H - 22, v.toFixed(2), { "text-anchor": "middle" }));
+    txt(s, (L + W) / 2, H - 4, "validation median RMSSE  ← better", { "text-anchor": "middle" });
+    txt(s, 14, (Tp + H - B) / 2, A.lab, { "text-anchor": "middle", transform: `rotate(-90 14 ${(Tp + H - B) / 2})` });
+    // accuracy limit
+    el("rect", { x: x(PA.acc_limit), y: Tp, width: W - Rr - x(PA.acc_limit), height: H - B - Tp, fill: `color-mix(in srgb,var(--warn) ${limit ? 7 : 3}%,transparent)` }, s);
+    el("line", { x1: x(PA.acc_limit), x2: x(PA.acc_limit), y1: Tp, y2: H - B, stroke: css("warn"), "stroke-dasharray": "4 4", opacity: limit ? 1 : .4 }, s);
+    txt(s, x(PA.acc_limit) + 5, Tp + 12, `accuracy limit ${PA.acc_limit.toFixed(3)}${limit ? "" : " (ignored)"}`, { style: "fill:var(--warn)" });
+    // region the clicked trial dominates (worse on both goals)
+    const c = byN[cur];
+    el("rect", { x: x(c.acc), y: Tp, width: W - Rr - x(c.acc), height: Math.max(0, y(c[A.k]) - Tp), fill: "color-mix(in srgb,var(--a2) 10%,transparent)", stroke: css("a2"), "stroke-dasharray": "2 3", "stroke-width": .8 }, s);
+    // front as a staircase
+    const st = [[x(F[0].acc), Tp]]; F.forEach((t, i) => { st.push([x(t.acc), y(t[A.k])]); if (i < F.length - 1) st.push([x(F[i + 1].acc), y(t[A.k])]); }); st.push([W - Rr, y(F[F.length - 1][A.k])]);
+    el("path", { d: path(st), fill: "none", stroke: css("a1"), "stroke-width": 1.8 }, s);
+    // incumbent
+    const ix = x(PA.incumbent.acc), iy = y(PA.incumbent[A.k]);
+    el("path", { d: `M${ix},${iy - 7}L${ix + 7},${iy}L${ix},${iy + 7}L${ix - 7},${iy}Z`, fill: "none", stroke: css("ink"), "stroke-width": 1.3 }, s);
+    // trials
+    T.forEach(t => {
+      const bad = !t.feasible, col = onF.has(t.n) ? "a1" : bad ? "warn" : "muted";
+      const g = el("g", { style: "cursor:pointer", tabindex: 0 }, s);
+      el("circle", { cx: x(t.acc), cy: y(t[A.k]), r: t.n === cur ? 8 : onF.has(t.n) ? 6.5 : 5, fill: css(col), "fill-opacity": onF.has(t.n) ? 1 : .55, stroke: t.n === cur ? css("a2") : "#fff", "stroke-width": t.n === cur ? 2.5 : 1 }, g);
+      el("title", {}, g).textContent = `trial ${t.n}`;
+      const pick = () => { cur = t.n; draw(); };
+      g.addEventListener("click", pick); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    });
+    // labels for the notebook's roles (price-response view only: the knees were computed on that pair)
+    if (pair === "e20") [R.accuracy_optimal.n, R.knee_distance.n, R.knee_gain.n].forEach((n, i) => {
+      const t = byN[n], lx = x(0.607), ly = y(-1.475 - 0.025 * i);
+      el("line", { x1: x(t.acc), y1: y(t.e20), x2: lx - 3, y2: ly - 4, stroke: css("muted"), "stroke-width": .7 }, s);
+      txt(s, lx, ly, `trial ${t.n}: ${roleOf[n]}`, { class: "t-ink", style: "font-size:10.5px" });
+    });
+    const p = c.p, inF = onF.has(c.n);
+    $("#paOut").innerHTML = `<b>trial ${c.n}</b>${roleOf[c.n] && pair === "e20" ? " · " + roleOf[c.n] : ""}${c.queued ? " · a fixed coverage cell queued before the sampler" : ""} · ${inF ? "<b>on the front</b>" : !c.feasible && limit ? "breaks the accuracy limit" : "dominated"}<br>` +
+      `RMSSE ${c.acc.toFixed(4)} · e20 ${c.e20.toFixed(3)} (seeds ${c.seed_e20.map(v => v.toFixed(2)).join(", ")}) · ${c.min.toFixed(1)} min per fit<br>` +
+      `blocks per stack ${blocks(p.n_blocks)} · MLP ${p.mlp_size} wide, ${p.mlp_depth} deep · learning rate ${p.learning_rate.toExponential(1)} · dropout ${p.dropout_prob_theta.toFixed(2)}<br>` +
+      `<span style="color:var(--a2)">shaded: everything this trial dominates (worse on both goals)</span>`;
+  }
+  seg("#paPair", v => { pair = v; draw(); });
+  $("#paLimit").addEventListener("change", e => { limit = e.target.checked; draw(); });
+  draw();
+})();
+
 }
