@@ -1,5 +1,6 @@
 ---
 import D from '../../data/day2.json';
+import P from '../../data/day2-pareto.json';
 const R = D.res;
 const f = (v: number) => v.toLocaleString('en-US');
 const pc = (v: number) => Math.round(100 * v);
@@ -10,6 +11,16 @@ const cv = R.cv.map((c: any[]) => c[1].toFixed(2));
 const covPS80 = [l6.LightGBM_conf[0], l6.ETS_conf[0]].map(pc).sort(), covPS95 = [l6.LightGBM_conf[1], l6.ETS_conf[1]].map(pc).sort();
 const topNames = R.l7_top3.join(', ');
 const allNhits = R.l7_top3.every((m: string) => m.startsWith('NHITS'));
+// Pareto widget: every number below comes from src/data/day2-pareto.json (Graeme's notebook 05)
+const pT = Object.fromEntries(P.trials.map((t: any) => [t.n, t]));
+const pr = P.roles, pAo = pr.accuracy_optimal, pKg = pr.knee_gain, pKd = pr.knee_distance;
+const pFE = P.front_e20.map((n: number) => pT[n]), pFT = P.front_time.map((n: number) => pT[n]);
+const pNoise = 0.0048;   // notebook 02's seed noise floor (02_shortlist.json), used by 05's rule
+const pMins = (L: any[]) => L.map((t) => t.min);
+const p1111 = P.trials.filter((t: any) => t.p.n_blocks === '1111'), p3333 = P.trials.filter((t: any) => t.p.n_blocks === '3333');
+const pBest3333 = Math.min(...p3333.map((t: any) => t.acc));
+const pExtra = P.front_time_all.filter((n: number) => !P.front_time.includes(n)).map((n: number) => pT[n]);
+const r4 = (v: number) => v.toFixed(4), r3 = (v: number) => v.toFixed(3), r2 = (v: number) => v.toFixed(2), m1 = (v: number) => v.toFixed(1);
 ---
 <section class="d2 part">
   <div class="plate">
@@ -17,6 +28,19 @@ const allNhits = R.l7_top3.every((m: string) => m.startsWith('NHITS'));
     <div class="ctrl"><div class="seg" id="cvToggle"><button aria-pressed="true" data-v="0">Final split</button><button aria-pressed="false" data-v="1">CV fold 1</button><button aria-pressed="false" data-v="2">CV fold 2</button></div></div>
     <div class="fig" id="figCV"></div>
     <p class="take">Models only ever see the past. Tuning happens on the validation window; the 14 test weeks are scored once. In Lab 01 the two CV folds scored {cv[0]} and {cv[1]}: fold-to-fold differences are mostly the data, not the model, which is why we compare models on the same fold.</p>
+  </div>
+
+  <div class="plate" id="pareto">
+    <h3>Tuning for two goals: the Pareto front</h3>
+    <div class="ctrl"><div class="seg" id="paPair"><button aria-pressed="true" data-v="e20">Accuracy vs price response</button><button aria-pressed="false" data-v="min">Accuracy vs training time</button></div><label><input type="checkbox" id="paLimit" checked> apply the accuracy limit</label></div>
+    <div class="fig wide" id="figPA"></div>
+    <div class="legend" id="paLegend"></div>
+    <div class="readout" id="paOut"></div>
+    <p class="cap">Real data, not simulated: the {P.n_trials} Optuna trials of Graeme's notebook 05 (<code style="word-break:break-all">day2_neural/code_full/05_hpo_round2_pareto.ipynb</code> in the bootcamp repo, full-panel reference run on a GPU box). Each dot is one N-BEATSx setting (blocks per stack, MLP width and depth, learning rate, dropout), fitted with 3 seeds and scored on the validation weeks. Accuracy is the median RMSSE of the 3-seed mean forecast. Price response is the median arc elasticity for a ±20 % price change (e20); the study minimised it, so more negative counts as better, inside a plausibility bound of |e| ≤ {r2(P.plausible_bound)}. Training time is minutes per fit, averaged over the 3 seeds. The front is the one Optuna returns (<code>study.best_trials</code>); the knees and the choice are the notebook's. Click a dot for its settings.</p>
+    <p class="take">A setting is <b>dominated</b> if another one is at least as good on both goals and better on one. Drop those, and what is left is the <b>Pareto front</b>: along it you can only gain on one goal by giving up some of the other, so there is no single best setting until you add a rule. Notebook 05 fixed its rule before the first trial: stay within 1.10 × the incumbent's accuracy (RMSSE ≤ {r4(P.acc_limit)}), and take a knee only if it is within the seed noise floor ({pNoise}) of the most accurate trial. Optuna's front holds {pFE.length} of {P.n_trials} trials, spanning {r4(pAo.valid_rmsse)}–{r4(Math.max(...pFE.map((t: any) => t.acc)))} RMSSE and {r2(Math.max(...pFE.map((t: any) => t.e20)))} to {r2(Math.min(...pFE.map((t: any) => t.e20)))} e20. Both knees (trial {pKg.n} by gain, trial {pKd.n} by distance) were about {m1((pKd.valid_rmsse - pAo.valid_rmsse) / pNoise)}–{m1((pKg.valid_rmsse - pAo.valid_rmsse) / pNoise)} noise floors less accurate, so the rule kept the most accurate trial, {pAo.n}. On the test weeks the three scored {r3(pAo.test_rmsse)}, {r3(pKg.test_rmsse)} and {r3(pKd.test_rmsse)}: their accuracy order did not survive, because the gaps were never bigger than the noise.</p>
+    <p class="take">Switch to training time and the trade-off almost disappears. The front is trials {pFT.map((t: any) => t.n).join(', ')}, all with one block per stack (1111) at {m1(Math.min(...pMins(pFT)))}–{m1(Math.max(...pMins(pFT)))} minutes per fit; their times differ by less than the seed-to-seed spread, so on cost they tie. Three blocks per stack (3333) takes {m1(Math.min(...pMins(p3333)))}–{m1(Math.max(...pMins(p3333)))} minutes and its best trial ({r4(pBest3333)}) is not more accurate. Untick the accuracy limit and trial {pExtra.map((t: any) => t.n).join(', ')} ({m1(pExtra[0]?.min ?? 0)} minutes, RMSSE {r3(pExtra[0]?.acc ?? 0)}) joins the front: the cheapest setting is always on a cost front however bad it is, which is why the limit is set before looking.</p>
+    <p class="cap">In Optuna, two goals means <code>optuna.create_study(directions=["minimize", "minimize"])</code> with an objective that returns two numbers; notebook 05 adds the accuracy limit as <code>TPESampler(constraints_func=...)</code>, and <code>study.best_trials</code> then returns only feasible trials on the front (<a href="https://optuna.readthedocs.io/en/stable/reference/generated/optuna.study.Study.html#optuna.study.Study.best_trials">Optuna docs</a>). Lab 02 tunes one goal only (<a href="../results/#lab02">Lab 02 results</a>), so its cost shows up only afterwards. Folding two goals into one weighted sum before tuning is the usual shortcut, but it can only ever pick points on the convex part of the front, and the weights have to be guessed in advance (Das &amp; Dennis, 1997, <i>Structural Optimization</i> 14, 63–69).</p>
+    <p class="cap"><b>For discussion.</b> Which two goals would you put on the axes in your own work: accuracy and fit time, accuracy and inference cost, point accuracy and interval coverage (Lab 06 measured coverage, but we did not tune for it)? What would you fix as the rule before the first trial?</p>
   </div>
 
   <div class="grid2">
